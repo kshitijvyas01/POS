@@ -25,6 +25,8 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 @Service
 public class SaleService {
@@ -56,22 +58,27 @@ public class SaleService {
             throw CustomException.badRequest("Cannot process checkout: Cart is empty.");
         }
 
+        String requestedPaymentMethod = request.getPaymentMethod() == null || request.getPaymentMethod().isBlank()
+                ? "CASH" : request.getPaymentMethod().trim().toUpperCase(Locale.ROOT);
+        String requestedPaymentStatus = request.getPaymentStatus() == null || request.getPaymentStatus().isBlank()
+                ? "PAID" : request.getPaymentStatus().trim().toUpperCase(Locale.ROOT);
+        if (!List.of("CASH", "UPI", "CARD", "OTHER").contains(requestedPaymentMethod)) {
+            throw CustomException.badRequest("Invalid payment method. Allowed: CASH, UPI, CARD, OTHER.");
+        }
+        if (!List.of("PAID", "PENDING").contains(requestedPaymentStatus)) {
+            throw CustomException.badRequest("Invalid payment status. Allowed: PAID, PENDING.");
+        }
+
         LocalDate today = LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
         boolean isOwner = currentUser.getRole() == UserRole.OWNER;
 
-        // 1. Generate unique invoice number: MED-YYYYMMDD-XXXX
+        // UUID-based suffix avoids count-then-insert collisions during simultaneous checkouts.
         String datePrefix = today.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        LocalDateTime startOfDay = today.atStartOfDay();
-        LocalDateTime endOfDay = today.atTime(LocalTime.MAX);
-        long todaySalesCount = saleRepository.countTodaySales(startOfDay, endOfDay);
-        String invoiceNumber = String.format("MED-%s-%04d", datePrefix, todaySalesCount + 1);
-
-        int retry = 1;
-        while (saleRepository.existsByInvoiceNumber(invoiceNumber)) {
-            invoiceNumber = String.format("MED-%s-%04d", datePrefix, todaySalesCount + 1 + retry);
-            retry++;
-        }
+        String invoiceNumber;
+        do {
+            invoiceNumber = "MED-" + datePrefix + "-" + UUID.randomUUID().toString().substring(0, 12).toUpperCase(Locale.ROOT);
+        } while (saleRepository.existsByInvoiceNumber(invoiceNumber));
 
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal totalProfit = BigDecimal.ZERO;
@@ -215,19 +222,21 @@ public class SaleService {
         // Apply discount and tax
         BigDecimal discount = request.getDiscount() != null ? request.getDiscount() : BigDecimal.ZERO;
         BigDecimal tax = request.getTax() != null ? request.getTax() : BigDecimal.ZERO;
-        BigDecimal totalAmount = subtotal.subtract(discount).add(tax);
-        if (totalAmount.compareTo(BigDecimal.ZERO) < 0) {
-            totalAmount = BigDecimal.ZERO;
+        if (discount.compareTo(BigDecimal.ZERO) < 0) {
+            throw CustomException.badRequest("Discount cannot be negative.");
         }
+        if (tax.compareTo(BigDecimal.ZERO) < 0) {
+            throw CustomException.badRequest("Tax cannot be negative.");
+        }
+        if (discount.compareTo(subtotal) > 0) {
+            throw CustomException.badRequest("Discount cannot exceed the sale subtotal.");
+        }
+        BigDecimal totalAmount = subtotal.subtract(discount).add(tax);
 
         BigDecimal netProfit = totalProfit.subtract(discount);
 
-        String paymentMethod = (request.getPaymentMethod() != null && !request.getPaymentMethod().isBlank())
-                ? request.getPaymentMethod().toUpperCase()
-                : "CASH";
-        String paymentStatus = (request.getPaymentStatus() != null && !request.getPaymentStatus().isBlank())
-                ? request.getPaymentStatus().toUpperCase()
-                : "PAID";
+        String paymentMethod = requestedPaymentMethod;
+        String paymentStatus = requestedPaymentStatus;
 
         Sale sale = new Sale(
                 invoiceNumber,
