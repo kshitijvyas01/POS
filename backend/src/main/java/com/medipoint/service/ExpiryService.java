@@ -129,16 +129,20 @@ public class ExpiryService {
             med.setUpdatedBy(username);
             medicineRepository.save(med);
 
+            String movementReason = "Expired stock " + ( "RETURNED_TO_VENDOR".equals(targetStatus) ? "returned to vendor " : "written off" )
+                    + (med.getSupplierName() != null && !med.getSupplierName().isBlank() ? med.getSupplierName() : " (vendor not recorded)")
+                    + (med.getSupplierId() != null && !med.getSupplierId().isBlank() ? " [Supplier ID: " + med.getSupplierId() + "]" : "")
+                    + (notes != null && !notes.isBlank() ? ": " + notes : "");
             StockMovement movement = new StockMovement(
                     med,
                     med.getName(),
                     med.getBatchNumber(),
-                    StockMovementType.ADJUSTMENT,
+                    "RETURNED_TO_VENDOR".equals(targetStatus) ? StockMovementType.RETURN : StockMovementType.ADJUSTMENT,
                     prevStock,
                     prevStock,
                     0,
                     "EXP-" + record.getId(),
-                    "Expired batch written off (" + targetStatus + ")" + (notes != null && !notes.isBlank() ? ": " + notes : ""),
+                    movementReason,
                     username
             );
             stockMovementRepository.save(movement);
