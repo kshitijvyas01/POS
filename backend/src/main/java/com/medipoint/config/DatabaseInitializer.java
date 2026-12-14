@@ -46,6 +46,9 @@ public class DatabaseInitializer implements CommandLineRunner {
     @Value("${app.initial-owner.phone:+91 9876543210}")
     private String initialOwnerPhone;
 
+    @Value("${INITIAL_WORKER_PASSWORD:}")
+    private String initialWorkerPassword;
+
     public DatabaseInitializer(UserRepository userRepository,
                                com.medipoint.repository.MedicineRepository medicineRepository,
                                CustomerRepository customerRepository,
@@ -100,23 +103,29 @@ public class DatabaseInitializer implements CommandLineRunner {
     private void initializeInitialWorker() {
         String workerEmail = "worker@medipoint.com";
 
-        if (userRepository.findByEmailIgnoreCase(workerEmail).isEmpty()) {
-            logger.info("Initializing default Pharmacy Worker account [{}] in MySQL database for testing...", workerEmail);
-
-            User worker = new User(
-                    "Pharmacy Worker",
-                    workerEmail,
-                    "+91 9876543211",
-                    passwordEncoder.encode("worker123"),
-                    UserRole.WORKER,
-                    UserStatus.ACTIVE
-            );
-
-            userRepository.save(worker);
-            logger.info("Pharmacy Worker [{}] successfully provisioned in MySQL.", workerEmail);
-        } else {
+        if (userRepository.findByEmailIgnoreCase(workerEmail).isPresent()) {
             logger.info("Pharmacy Worker [{}] already exists in MySQL.", workerEmail);
+            return;
         }
+        if (initialWorkerPassword == null || initialWorkerPassword.isBlank()) {
+            logger.info("Skipping default worker account creation; set INITIAL_WORKER_PASSWORD to provision one.");
+            return;
+        }
+        if (initialWorkerPassword.length() < 12) {
+            throw new IllegalStateException("INITIAL_WORKER_PASSWORD must contain at least 12 characters.");
+        }
+
+        User worker = new User(
+                "Pharmacy Worker",
+                workerEmail,
+                "+91 9876543211",
+                passwordEncoder.encode(initialWorkerPassword),
+                UserRole.WORKER,
+                UserStatus.ACTIVE
+        );
+
+        userRepository.save(worker);
+        logger.info("Pharmacy Worker [{}] successfully provisioned in MySQL.", workerEmail);
     }
 
     private void seedInitialMedicines() {
