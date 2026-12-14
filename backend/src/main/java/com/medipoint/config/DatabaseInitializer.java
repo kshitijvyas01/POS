@@ -76,6 +76,9 @@ public class DatabaseInitializer implements CommandLineRunner {
         String email = initialOwnerEmail.trim().toLowerCase();
 
         if (userRepository.findByEmailIgnoreCase(email).isEmpty()) {
+            if (initialOwnerPassword == null || initialOwnerPassword.length() < 12) {
+                throw new IllegalStateException("Set INITIAL_OWNER_PASSWORD to a value of at least 12 characters before creating the initial owner account.");
+            }
             logger.info("Initializing primary Store Owner account [{}] in MySQL database...", email);
 
             User owner = new User(
