@@ -153,4 +153,52 @@ class SaleServiceTest {
         assertTrue(ex.getMessage().contains("Insufficient stock"));
         verify(saleRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("Rejects unsupported payment methods and statuses before touching stock")
+    void testRejectInvalidPaymentDetails() {
+        SaleRequestDto invalidMethod = new SaleRequestDto(
+                "Walk-in", null, null, BigDecimal.ZERO, BigDecimal.ZERO, "CHEQUE", "PAID",
+                List.of(new SaleItemRequestDto(10L, 1))
+        );
+        assertThrows(CustomException.class, () -> saleService.checkout(invalidMethod, workerUser));
+
+        SaleRequestDto invalidStatus = new SaleRequestDto(
+                "Walk-in", null, null, BigDecimal.ZERO, BigDecimal.ZERO, "CASH", "REFUNDED",
+                List.of(new SaleItemRequestDto(10L, 1))
+        );
+        assertThrows(CustomException.class, () -> saleService.checkout(invalidStatus, workerUser));
+        verifyNoInteractions(medicineRepository);
+    }
+
+    @Test
+    @DisplayName("Rejects negative discounts and taxes before touching stock")
+    void testRejectNegativeDiscountAndTax() {
+        SaleRequestDto negativeDiscount = new SaleRequestDto(
+                "Walk-in", null, null, new BigDecimal("-1.00"), BigDecimal.ZERO, "CASH", "PAID",
+                List.of(new SaleItemRequestDto(10L, 1))
+        );
+        assertThrows(CustomException.class, () -> saleService.checkout(negativeDiscount, workerUser));
+
+        SaleRequestDto negativeTax = new SaleRequestDto(
+                "Walk-in", null, null, BigDecimal.ZERO, new BigDecimal("-1.00"), "CASH", "PAID",
+                List.of(new SaleItemRequestDto(10L, 1))
+        );
+        assertThrows(CustomException.class, () -> saleService.checkout(negativeTax, workerUser));
+        verifyNoInteractions(medicineRepository);
+    }
+
+    @Test
+    @DisplayName("Rejects discount greater than subtotal")
+    void testRejectDiscountGreaterThanSubtotal() {
+        SaleRequestDto request = new SaleRequestDto(
+                "Walk-in", null, null, new BigDecimal("999.00"), BigDecimal.ZERO, "CASH", "PAID",
+                List.of(new SaleItemRequestDto(10L, 1))
+        );
+        when(medicineRepository.findById(10L)).thenReturn(Optional.of(activeMedicine));
+
+        assertThrows(CustomException.class, () -> saleService.checkout(request, workerUser));
+        verify(saleRepository, never()).save(any());
+    }
+
 }
