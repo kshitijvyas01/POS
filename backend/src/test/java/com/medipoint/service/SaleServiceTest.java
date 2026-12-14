@@ -76,8 +76,6 @@ class SaleServiceTest {
                 "Ramesh Sharma", "+91 9876543210", "ramesh@example.com",
                 BigDecimal.ZERO, BigDecimal.ZERO, "CASH", "PAID", List.of(itemReq)
         );
-
-        when(saleRepository.countTodaySales(any(), any())).thenReturn(3L);
         when(saleRepository.existsByInvoiceNumber(any())).thenReturn(false);
         when(medicineRepository.findById(10L)).thenReturn(Optional.of(activeMedicine));
         when(saleRepository.save(any(Sale.class))).thenAnswer(invocation -> {
