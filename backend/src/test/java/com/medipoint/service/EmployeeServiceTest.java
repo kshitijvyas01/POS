@@ -100,4 +100,23 @@ class EmployeeServiceTest {
         assertEquals(5L, leaderboard.get(0).getTotalSalesCount());
         assertEquals(new BigDecimal("1250.00"), leaderboard.get(0).getTotalRevenueGenerated());
     }
+
+    @Test
+    @DisplayName("Cannot delete the last active owner, but inactive owner deletion does not block another active owner")
+    void testDeleteOwnerUsesActiveOwnerCount() {
+        User activeOwner = new User("Active Owner", "active@medipoint.com", "999", "hash", UserRole.OWNER, UserStatus.ACTIVE);
+        activeOwner.setId(1L);
+        User inactiveOwner = new User("Inactive Owner", "inactive@medipoint.com", "888", "hash", UserRole.OWNER, UserStatus.INACTIVE);
+        inactiveOwner.setId(2L);
+        UserPrincipal principal = UserPrincipal.create(activeOwner);
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(activeOwner));
+        when(userRepository.countByRoleAndStatus(UserRole.OWNER, UserStatus.ACTIVE)).thenReturn(1L);
+        assertThrows(CustomException.class, () -> employeeService.deleteEmployee(1L, principal));
+
+        when(userRepository.findById(2L)).thenReturn(Optional.of(inactiveOwner));
+        employeeService.deleteEmployee(2L, principal);
+        verify(userRepository).delete(inactiveOwner);
+    }
+
 }
