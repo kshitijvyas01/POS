@@ -68,8 +68,6 @@ class ExpiryAndFefoTest {
                 "Strip", "SUP-1", "Dist", "Later expiry", "ACTIVE"
         );
         batchB.setId(102L);
-
-        when(saleRepository.countTodaySales(any(), any())).thenReturn(0L);
         when(saleRepository.existsByInvoiceNumber(any())).thenReturn(false);
         when(medicineRepository.findById(102L)).thenReturn(Optional.of(batchB));
         when(medicineRepository.findAvailableBatchesFefo(eq("Paracetamol 500mg"), any(LocalDate.class)))
