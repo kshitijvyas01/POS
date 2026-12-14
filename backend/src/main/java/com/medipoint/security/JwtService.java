@@ -10,9 +10,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -23,7 +20,7 @@ public class JwtService {
 
     private static final Logger logger = LoggerFactory.getLogger(JwtService.class);
 
-    @Value("${jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
+    @Value("${jwt.secret}")
     private String jwtSecret;
 
     @Value("${jwt.expiration-ms:86400000}")
@@ -114,6 +111,9 @@ public class JwtService {
     }
 
     private SecretKey getSigningKey() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must be configured with a strong Base64-encoded secret.");
+        }
         byte[] keyBytes;
         try {
             keyBytes = Decoders.BASE64.decode(jwtSecret);
@@ -125,12 +125,7 @@ public class JwtService {
         }
 
         if (keyBytes.length < 32) {
-            try {
-                MessageDigest md = MessageDigest.getInstance("SHA-256");
-                keyBytes = md.digest(keyBytes);
-            } catch (NoSuchAlgorithmException ex) {
-                throw new IllegalStateException("SHA-256 algorithm not available", ex);
-            }
+            throw new IllegalStateException("JWT_SECRET must decode to at least 32 bytes (256 bits).");
         }
 
         return Keys.hmacShaKeyFor(keyBytes);
