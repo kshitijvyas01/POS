@@ -70,7 +70,7 @@ Live MySQL Dashboard Analytics
 - **Instant Receipt Modal:** Formatted printable receipt featuring invoice number, line items, discounts, taxes, and grand total.
 
 ### 4. Sales Register & Invoices (`/api/v1/sales`)
-- **Sequential Invoicing:** Unique formatted invoice numbers (`MED-YYYYMMDD-XXXX`).
+- **Collision-resistant Invoicing:** Date-prefixed invoice numbers with UUID suffixes to avoid count-based collisions during simultaneous checkouts.
 - **Historical Snapshot Integrity:** Line items capture selling price and purchase price at the moment of checkout. Future catalog price updates do not alter past sale records.
 - **Profit Calculation:** Authoritative backend calculation: `(sellingPrice - purchasePrice) * quantity`. Workers cannot view profit metrics.
 - **Concurrency & Stock Safety:** Handled using `@Version` optimistic locking in JPA and `@Transactional` rollback boundaries to eliminate race conditions between cashiers.
@@ -83,7 +83,7 @@ Live MySQL Dashboard Analytics
 
 ## 🗄️ Relational Database Schema (MySQL)
 
-All business data is persisted relationally in MySQL across 5 relational tables:
+All business data is persisted relationally in MySQL across the relational tables used by the implemented modules:
 
 ```text
 users
@@ -292,13 +292,16 @@ DB_PORT=3306
 DB_NAME=medipoint
 DB_USERNAME=root
 DB_PASSWORD=your_password
+JWT_SECRET=replace_with_a_random_base64_secret_at_least_32_bytes
+INITIAL_OWNER_PASSWORD=choose_a_unique_password_at_least_12_characters
+INITIAL_WORKER_PASSWORD=choose_a_unique_password_at_least_12_characters
 ```
 
 ### 3. Build & Run the Backend
 ```powershell
 cd "c:\D drive data\consultancy\backend"
 
-# Run all 29 automated test suites
+# Run all 47 automated tests
 mvn test
 
 # Package the application JAR
@@ -320,16 +323,14 @@ npx http-server "c:\D drive data\consultancy\frontend" -p 3000
 ```
 Open **http://localhost:3000** in your browser.
 
-### 5. Demo Accounts
-The `DatabaseInitializer` automatically seeds realistic pharmacy medicines and demo accounts if the database is fresh:
-- **Store Owner:** `owner@medipoint.com` / `owner123` *(Full financial and management privileges)*
-- **Pharmacy Worker:** `worker@medipoint.com` / `worker123` *(Operational billing & POS; financial data hidden)*
+### 5. Initial Accounts
+On a fresh database, `DatabaseInitializer` creates the initial Store Owner only when `INITIAL_OWNER_PASSWORD` is configured (minimum 12 characters). The optional Pharmacy Worker account is created only when `INITIAL_WORKER_PASSWORD` is configured (minimum 12 characters). No default passwords are shipped. Use the configured email/password values to sign in.
 
 ---
 
 ## 🧪 Automated Test Verification
 
-The project includes 29 comprehensive automated tests across the security, service, repository, and controller layers:
+The project includes 47 automated tests across the security, service, repository, and controller layers:
 - `JwtServiceTest`: Token generation, validation, and expiration verification.
 - `ValidationTest`: Bean validation on DTO boundaries.
 - `AuthServiceTest`: User registration, BCrypt password verification, and authentication.
@@ -339,4 +340,4 @@ The project includes 29 comprehensive automated tests across the security, servi
 - `InventoryServiceTest`: Stock adjustment logic, non-negative boundary checks, and summary computation.
 - `SaleServiceTest`: Complete checkout flow, stock deduction, stock movement generation, profit calculation, and expiry prevention.
 
-Build result: **`29/29 tests passing (0 failures, 0 errors)`**.
+Build result: **`47 automated tests`** (run `mvn test` to verify the current checkout).
