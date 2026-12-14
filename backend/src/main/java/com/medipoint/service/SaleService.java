@@ -68,6 +68,12 @@ public class SaleService {
         if (!List.of("PAID", "PENDING").contains(requestedPaymentStatus)) {
             throw CustomException.badRequest("Invalid payment status. Allowed: PAID, PENDING.");
         }
+        if (request.getDiscount() != null && request.getDiscount().compareTo(BigDecimal.ZERO) < 0) {
+            throw CustomException.badRequest("Discount cannot be negative.");
+        }
+        if (request.getTax() != null && request.getTax().compareTo(BigDecimal.ZERO) < 0) {
+            throw CustomException.badRequest("Tax cannot be negative.");
+        }
 
         LocalDate today = LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
