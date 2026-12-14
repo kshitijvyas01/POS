@@ -114,14 +114,11 @@ public class JwtService {
         if (jwtSecret == null || jwtSecret.isBlank()) {
             throw new IllegalStateException("JWT_SECRET must be configured with a strong Base64-encoded secret.");
         }
-        byte[] keyBytes;
+        final byte[] keyBytes;
         try {
             keyBytes = Decoders.BASE64.decode(jwtSecret);
-            if (keyBytes.length < 32) {
-                keyBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
-            }
         } catch (Exception e) {
-            keyBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
+            throw new IllegalStateException("JWT_SECRET must be valid Base64.", e);
         }
 
         if (keyBytes.length < 32) {
