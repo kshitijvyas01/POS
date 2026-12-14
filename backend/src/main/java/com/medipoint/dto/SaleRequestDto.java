@@ -7,6 +7,7 @@ import java.util.List;
 
 public class SaleRequestDto {
 
+    private Long customerId;
     private String customerName;
     private String customerPhone;
     private String customerEmail;
@@ -33,6 +34,9 @@ public class SaleRequestDto {
         this.paymentStatus = paymentStatus != null ? paymentStatus : "PAID";
         this.items = items;
     }
+
+    public Long getCustomerId() { return customerId; }
+    public void setCustomerId(Long customerId) { this.customerId = customerId; }
 
     public String getCustomerName() { return customerName; }
     public void setCustomerName(String customerName) { this.customerName = customerName; }

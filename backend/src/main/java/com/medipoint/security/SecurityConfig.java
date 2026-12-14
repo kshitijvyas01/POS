@@ -74,7 +74,13 @@ public class SecurityConfig {
                     "/api/v1/settings/**",
                     "/api/settings/**",
                     "/api/v1/owner/**",
-                    "/api/owner/**"
+                    "/api/owner/**",
+                    "/api/v1/vendors/**",
+                    "/api/vendors/**",
+                    "/api/v1/purchases/**",
+                    "/api/purchases/**",
+                    "/api/v1/employees/**",
+                    "/api/employees/**"
                 ).hasRole("OWNER")
 
                 // Authenticated workspace endpoints
@@ -88,7 +94,11 @@ public class SecurityConfig {
                     "/api/v1/inventory/**",
                     "/api/inventory/**",
                     "/api/v1/sales/**",
-                    "/api/sales/**"
+                    "/api/sales/**",
+                    "/api/v1/customers/**",
+                    "/api/customers/**",
+                    "/api/v1/expiry/**",
+                    "/api/expiry/**"
                 ).authenticated()
 
                 .anyRequest().authenticated()

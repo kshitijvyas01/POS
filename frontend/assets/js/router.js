@@ -12,6 +12,11 @@ import { renderMedicinesPage, attachMedicinesEvents } from './pages/medicines.js
 import { renderInventoryPage, attachInventoryEvents } from './pages/inventory.js';
 import { renderPosPage, attachPosEvents } from './pages/pos.js';
 import { renderSalesPage, attachSalesEvents } from './pages/sales.js';
+import { renderCustomersPage, attachCustomersEvents } from './pages/customers.js';
+import { renderVendorsPage, attachVendorsEvents } from './pages/vendors.js';
+import { renderPurchasesPage, attachPurchasesEvents } from './pages/purchases.js';
+import { renderExpiryPage, attachExpiryEvents } from './pages/expiry.js';
+import { renderEmployeesPage, attachEmployeesEvents } from './pages/employees.js';
 import { renderSettingsPage, attachSettingsEvents } from './pages/settings.js';
 import { renderComingSoonPage } from './pages/comingSoon.js';
 import { toast } from './components/toast.js';
@@ -20,15 +25,16 @@ const PAGE_TITLES = {
   dashboard: 'Dashboard',
   medicines: 'Medicines Directory',
   inventory: 'Inventory Management',
+  expiry: 'Expiry & Batch Management',
   pos: 'Point of Sale (POS)',
   sales: 'Sales Register',
-  customers: 'Customer Directory',
-  vendors: 'Vendor Directory',
-  purchases: 'Purchases & Orders',
+  customers: 'Customer Management',
+  vendors: 'Vendor Management',
+  purchases: 'Purchase Management',
   payments: 'Payments & Collections',
   invoices: 'Invoices & Billing',
   analytics: 'Analytics & Reports',
-  employees: 'Employee Management',
+  employees: 'Employee & Staff Management',
   attendance: 'Attendance Management',
   leave: 'Leave Management',
   salary: 'Salary & Payroll',
@@ -115,6 +121,21 @@ class Router {
       } else if (route === 'sales') {
         contentContainer.innerHTML = await renderSalesPage();
         attachSalesEvents();
+      } else if (route === 'customers') {
+        contentContainer.innerHTML = await renderCustomersPage();
+        attachCustomersEvents();
+      } else if (route === 'vendors') {
+        contentContainer.innerHTML = await renderVendorsPage();
+        attachVendorsEvents();
+      } else if (route === 'purchases') {
+        contentContainer.innerHTML = await renderPurchasesPage();
+        attachPurchasesEvents();
+      } else if (route === 'expiry') {
+        contentContainer.innerHTML = await renderExpiryPage();
+        attachExpiryEvents();
+      } else if (route === 'employees') {
+        contentContainer.innerHTML = await renderEmployeesPage();
+        attachEmployeesEvents();
       } else if (route === 'settings') {
         contentContainer.innerHTML = await renderSettingsPage();
         attachSettingsEvents();

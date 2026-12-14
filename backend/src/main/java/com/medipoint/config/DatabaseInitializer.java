@@ -1,15 +1,25 @@
 package com.medipoint.config;
 
+import com.medipoint.model.Customer;
+import com.medipoint.model.Sale;
 import com.medipoint.model.User;
 import com.medipoint.model.UserRole;
 import com.medipoint.model.UserStatus;
+import com.medipoint.model.Vendor;
+import com.medipoint.repository.CustomerRepository;
+import com.medipoint.repository.SaleRepository;
 import com.medipoint.repository.UserRepository;
+import com.medipoint.repository.VendorRepository;
+import com.medipoint.service.ExpiryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.util.List;
 
 @Component
 public class DatabaseInitializer implements CommandLineRunner {
@@ -18,6 +28,10 @@ public class DatabaseInitializer implements CommandLineRunner {
 
     private final UserRepository userRepository;
     private final com.medipoint.repository.MedicineRepository medicineRepository;
+    private final CustomerRepository customerRepository;
+    private final VendorRepository vendorRepository;
+    private final SaleRepository saleRepository;
+    private final ExpiryService expiryService;
     private final PasswordEncoder passwordEncoder;
 
     @Value("${app.initial-owner.email:owner@medipoint.com}")
@@ -34,9 +48,17 @@ public class DatabaseInitializer implements CommandLineRunner {
 
     public DatabaseInitializer(UserRepository userRepository,
                                com.medipoint.repository.MedicineRepository medicineRepository,
+                               CustomerRepository customerRepository,
+                               VendorRepository vendorRepository,
+                               SaleRepository saleRepository,
+                               ExpiryService expiryService,
                                PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.medicineRepository = medicineRepository;
+        this.customerRepository = customerRepository;
+        this.vendorRepository = vendorRepository;
+        this.saleRepository = saleRepository;
+        this.expiryService = expiryService;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -45,6 +67,9 @@ public class DatabaseInitializer implements CommandLineRunner {
         initializeInitialOwner();
         initializeInitialWorker();
         seedInitialMedicines();
+        seedInitialVendors();
+        backfillCustomersFromSales();
+        expiryService.syncExpiredRecords("SYSTEM");
     }
 
     private void initializeInitialOwner() {
@@ -157,6 +182,63 @@ public class DatabaseInitializer implements CommandLineRunner {
             logger.info("Successfully seeded {} initial pharmacy medicines into MySQL.", demoMedicines.size());
         } else {
             logger.info("Medicines already present in MySQL (count: {}). Skipping seed.", medicineRepository.count());
+        }
+    }
+
+    private void seedInitialVendors() {
+        if (vendorRepository.count() == 0) {
+            logger.info("Seeding initial pharmacy vendors in MySQL database...");
+            List<Vendor> vendors = List.of(
+                    new Vendor("Apollo Med Logistics", "Raghav Menon", "+91 98101 11223", "orders@apollomedlogistics.in",
+                            "Plot 42, Pharma Logistics Park, Bhiwandi, Maharashtra", "27AABCA1122D1Z8", BigDecimal.ZERO,
+                            "Primary national distributor for analgesics and chronic care", "SYSTEM"),
+                    new Vendor("MedPlus Distributors", "Sandeep Kulkarni", "+91 98204 33445", "supply@medplusdist.com",
+                            "18 Industrial Estate, Andheri East, Mumbai", "27BBBCM3344E1Z2", BigDecimal.ZERO,
+                            "Antibiotics, respiratory, and specialty medicines distributor", "SYSTEM"),
+                    new Vendor("National Pharma Distributors", "Kavita Nair", "+91 98305 55667", "billing@nationalpharma.in",
+                            "74 Medical Wholesale Hub, Pune", "27CCCCN5566F1Z5", BigDecimal.ZERO,
+                            "OTC, vitamins, first aid, and rehydration supplies", "SYSTEM")
+            );
+            vendorRepository.saveAll(vendors);
+            logger.info("Seeded {} initial vendors in MySQL.", vendors.size());
+        }
+    }
+
+    private void backfillCustomersFromSales() {
+        if (customerRepository.count() == 0) {
+            List<Sale> allSales = saleRepository.findAll();
+            int created = 0;
+            for (Sale sale : allSales) {
+                String name = sale.getCustomerName();
+                String phone = sale.getCustomerPhone();
+                if (name == null || name.isBlank() || "Walk-in Customer".equalsIgnoreCase(name.trim())) {
+                    continue;
+                }
+                if (phone == null || phone.isBlank()) {
+                    continue;
+                }
+                String cleanPhone = phone.trim();
+                Customer customer = customerRepository.findByPhone(cleanPhone).orElse(null);
+                if (customer == null) {
+                    customer = new Customer(
+                            name.trim(),
+                            cleanPhone,
+                            sale.getCustomerEmail() != null && !sale.getCustomerEmail().isBlank() ? sale.getCustomerEmail().trim() : null,
+                            null,
+                            "Synced from historical POS invoice",
+                            "SYSTEM"
+                    );
+                    customer = customerRepository.save(customer);
+                    created++;
+                }
+                if (sale.getCustomerId() == null) {
+                    sale.setCustomerId(customer.getId());
+                    saleRepository.save(sale);
+                }
+            }
+            if (created > 0) {
+                logger.info("Backfilled {} customer records from existing POS sales.", created);
+            }
         }
     }
 }

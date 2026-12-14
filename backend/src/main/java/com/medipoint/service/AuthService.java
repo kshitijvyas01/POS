@@ -13,9 +13,12 @@ import com.medipoint.security.JwtService;
 import com.medipoint.security.UserPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
 
 @Service
 public class AuthService {
@@ -26,6 +29,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
+    @Autowired(required = false)
+    private EmployeeActivityService employeeActivityService;
+
     public AuthService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService) {
@@ -34,7 +40,7 @@ public class AuthService {
         this.jwtService = jwtService;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse authenticate(LoginRequest request) {
         if (request.getEmail() == null || request.getEmail().isBlank()) {
             throw CustomException.badRequest("Email address is required.");
@@ -64,7 +70,13 @@ public class AuthService {
             throw CustomException.forbidden("Your account is currently inactive. Please contact store owner.");
         }
 
-        // 4. Generate JWT
+        // 4. Generate JWT & record login activity
+        if (employeeActivityService != null) {
+            user.setLastLoginAt(LocalDateTime.now());
+            userRepository.save(user);
+            employeeActivityService.log(user, "LOGIN", "AUTH", "Signed in to MediPoint", "USER-" + user.getId());
+        }
+
         UserPrincipal userPrincipal = UserPrincipal.create(user);
         String token = jwtService.generateToken(userPrincipal);
 

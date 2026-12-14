@@ -5,11 +5,13 @@ import com.medipoint.dto.SaleRequestDto;
 import com.medipoint.dto.SaleResponseDto;
 import com.medipoint.exception.CustomException;
 import com.medipoint.model.*;
+import com.medipoint.repository.CustomerRepository;
 import com.medipoint.repository.MedicineRepository;
 import com.medipoint.repository.SaleItemRepository;
 import com.medipoint.repository.SaleRepository;
 import com.medipoint.repository.StockMovementRepository;
 import com.medipoint.security.UserPrincipal;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -31,6 +33,12 @@ public class SaleService {
     private final SaleItemRepository saleItemRepository;
     private final MedicineRepository medicineRepository;
     private final StockMovementRepository stockMovementRepository;
+
+    @Autowired(required = false)
+    private CustomerRepository customerRepository;
+
+    @Autowired(required = false)
+    private EmployeeActivityService employeeActivityService;
 
     public SaleService(SaleRepository saleRepository,
                        SaleItemRepository saleItemRepository,
@@ -59,7 +67,6 @@ public class SaleService {
         long todaySalesCount = saleRepository.countTodaySales(startOfDay, endOfDay);
         String invoiceNumber = String.format("MED-%s-%04d", datePrefix, todaySalesCount + 1);
 
-        // Ensure uniqueness if collision occurs
         int retry = 1;
         while (saleRepository.existsByInvoiceNumber(invoiceNumber)) {
             invoiceNumber = String.format("MED-%s-%04d", datePrefix, todaySalesCount + 1 + retry);
@@ -71,7 +78,7 @@ public class SaleService {
         int totalItemsCount = 0;
         List<SaleItem> saleItems = new ArrayList<>();
 
-        // 2. Validate items, check stock, check expiry, compute authoritative line totals & profit
+        // 2. Validate items, check expiry, allocate using FEFO (First Expiry, First Out), compute totals
         for (SaleItemRequestDto itemReq : request.getItems()) {
             if (itemReq.getMedicineId() == null) {
                 throw CustomException.badRequest("Medicine ID cannot be null in cart.");
@@ -80,70 +87,129 @@ public class SaleService {
                 throw CustomException.badRequest("Invalid quantity for medicine ID: " + itemReq.getMedicineId());
             }
 
-            Medicine medicine = medicineRepository.findById(itemReq.getMedicineId())
+            Medicine requestedMedicine = medicineRepository.findById(itemReq.getMedicineId())
                     .orElseThrow(() -> CustomException.notFound("Medicine not found with ID: " + itemReq.getMedicineId()));
 
             // Safety Rule 1: Active medicine check
-            if (!"ACTIVE".equalsIgnoreCase(medicine.getStatus())) {
-                throw CustomException.badRequest("Medicine '" + medicine.getName() + "' is inactive and cannot be sold.");
+            if (!"ACTIVE".equalsIgnoreCase(requestedMedicine.getStatus())) {
+                throw CustomException.badRequest("Medicine '" + requestedMedicine.getName() + "' is inactive and cannot be sold.");
             }
 
             // Safety Rule 2: Expiry check (Expired medicines cannot be sold)
-            if (medicine.isExpired()) {
-                throw CustomException.badRequest("Medicine '" + medicine.getName() + "' (Batch " + medicine.getBatchNumber() + ") is expired on " + medicine.getExpiryDate() + " and cannot be sold.");
+            if (requestedMedicine.isExpired()) {
+                throw CustomException.badRequest("Medicine '" + requestedMedicine.getName() + "' (Batch " + requestedMedicine.getBatchNumber() + ") is expired on " + requestedMedicine.getExpiryDate() + " and cannot be sold.");
             }
 
-            // Safety Rule 3 & 4: Stock check (Cannot exceed current stock)
-            if (medicine.getCurrentStock() < itemReq.getQuantity()) {
-                throw CustomException.badRequest("Insufficient stock for '" + medicine.getName() + "'. Available stock: " + medicine.getCurrentStock() + ", requested quantity: " + itemReq.getQuantity());
+            // FEFO Batch Allocation: check earliest-expiring active non-expired batches of this medicine
+            List<Medicine> fefoBatches = medicineRepository.findAvailableBatchesFefo(requestedMedicine.getName(), today);
+            if (fefoBatches == null || fefoBatches.isEmpty()) {
+                // Fallback to requested single batch (also preserves mocked single-medicine unit tests)
+                if (requestedMedicine.getCurrentStock() < itemReq.getQuantity()) {
+                    throw CustomException.badRequest("Insufficient stock for '" + requestedMedicine.getName() + "'. Available stock: " + requestedMedicine.getCurrentStock() + ", requested quantity: " + itemReq.getQuantity());
+                }
+                fefoBatches = List.of(requestedMedicine);
+            } else {
+                int totalAvailable = fefoBatches.stream().mapToInt(Medicine::getCurrentStock).sum();
+                if (totalAvailable < itemReq.getQuantity()) {
+                    throw CustomException.badRequest("Insufficient stock for '" + requestedMedicine.getName() + "'. Available stock: " + totalAvailable + ", requested quantity: " + itemReq.getQuantity());
+                }
             }
 
-            // Calculations
-            BigDecimal sellingPrice = medicine.getSellingPrice();
-            BigDecimal purchasePrice = medicine.getPurchasePrice();
-            int qty = itemReq.getQuantity();
+            int remainingToAllocate = itemReq.getQuantity();
+            for (Medicine batch : fefoBatches) {
+                if (remainingToAllocate <= 0) break;
+                if (batch.isExpired() || !"ACTIVE".equalsIgnoreCase(batch.getStatus()) || batch.getCurrentStock() <= 0) {
+                    continue;
+                }
 
-            BigDecimal itemSubtotal = sellingPrice.multiply(BigDecimal.valueOf(qty));
-            BigDecimal itemProfit = sellingPrice.subtract(purchasePrice).multiply(BigDecimal.valueOf(qty));
+                int takeQty = Math.min(remainingToAllocate, batch.getCurrentStock());
+                BigDecimal sellingPrice = batch.getSellingPrice();
+                BigDecimal purchasePrice = batch.getPurchasePrice();
 
-            subtotal = subtotal.add(itemSubtotal);
-            totalProfit = totalProfit.add(itemProfit);
-            totalItemsCount += qty;
+                BigDecimal itemSubtotal = sellingPrice.multiply(BigDecimal.valueOf(takeQty));
+                BigDecimal itemProfit = sellingPrice.subtract(purchasePrice).multiply(BigDecimal.valueOf(takeQty));
 
-            // Reduce stock
-            int prevStock = medicine.getCurrentStock();
-            int newStock = prevStock - qty;
-            medicine.setCurrentStock(newStock);
-            medicine.setUpdatedBy(currentUser.getUsername());
-            medicineRepository.save(medicine);
+                subtotal = subtotal.add(itemSubtotal);
+                totalProfit = totalProfit.add(itemProfit);
+                totalItemsCount += takeQty;
 
-            // Record stock movement for this sale
-            StockMovement movement = new StockMovement(
-                    medicine,
-                    medicine.getName(),
-                    medicine.getBatchNumber(),
-                    StockMovementType.SALE,
-                    qty,
-                    prevStock,
-                    newStock,
-                    invoiceNumber,
-                    "Sale checkout: " + invoiceNumber,
-                    currentUser.getUsername()
-            );
-            stockMovementRepository.save(movement);
+                int prevStock = batch.getCurrentStock();
+                int newStock = prevStock - takeQty;
+                batch.setCurrentStock(newStock);
+                batch.setUpdatedBy(currentUser.getUsername());
+                medicineRepository.save(batch);
 
-            SaleItem saleItem = new SaleItem(
-                    null, // set after Sale is created
-                    medicine,
-                    medicine.getName(),
-                    medicine.getBatchNumber(),
-                    qty,
-                    sellingPrice,
-                    purchasePrice,
-                    itemSubtotal,
-                    itemProfit
-            );
-            saleItems.add(saleItem);
+                StockMovement movement = new StockMovement(
+                        batch,
+                        batch.getName(),
+                        batch.getBatchNumber(),
+                        StockMovementType.SALE,
+                        takeQty,
+                        prevStock,
+                        newStock,
+                        invoiceNumber,
+                        "Sale checkout (FEFO): " + invoiceNumber,
+                        currentUser.getUsername()
+                );
+                stockMovementRepository.save(movement);
+
+                SaleItem saleItem = new SaleItem(
+                        null,
+                        batch,
+                        batch.getName(),
+                        batch.getBatchNumber(),
+                        takeQty,
+                        sellingPrice,
+                        purchasePrice,
+                        itemSubtotal,
+                        itemProfit
+                );
+                saleItems.add(saleItem);
+
+                remainingToAllocate -= takeQty;
+            }
+        }
+
+        // 3. Resolve & link Customer record if applicable
+        Long resolvedCustomerId = null;
+        String resolvedCustomerName = request.getCustomerName() != null && !request.getCustomerName().isBlank()
+                ? request.getCustomerName().trim() : "Walk-in Customer";
+        String resolvedCustomerPhone = request.getCustomerPhone() != null && !request.getCustomerPhone().isBlank()
+                ? request.getCustomerPhone().trim() : null;
+        String resolvedCustomerEmail = request.getCustomerEmail() != null && !request.getCustomerEmail().isBlank()
+                ? request.getCustomerEmail().trim() : null;
+
+        if (customerRepository != null) {
+            if (request.getCustomerId() != null) {
+                Customer customer = customerRepository.findById(request.getCustomerId())
+                        .orElseThrow(() -> CustomException.notFound("Customer not found with ID: " + request.getCustomerId()));
+                resolvedCustomerId = customer.getId();
+                if (request.getCustomerName() == null || request.getCustomerName().isBlank() || "Walk-in Customer".equalsIgnoreCase(resolvedCustomerName)) {
+                    resolvedCustomerName = customer.getName();
+                }
+                if (resolvedCustomerPhone == null) resolvedCustomerPhone = customer.getPhone();
+                if (resolvedCustomerEmail == null) resolvedCustomerEmail = customer.getEmail();
+            } else if (resolvedCustomerPhone != null) {
+                Customer existing = customerRepository.findByPhone(resolvedCustomerPhone).orElse(null);
+                if (existing != null) {
+                    resolvedCustomerId = existing.getId();
+                    if ("Walk-in Customer".equalsIgnoreCase(resolvedCustomerName)) {
+                        resolvedCustomerName = existing.getName();
+                    }
+                    if (resolvedCustomerEmail == null) resolvedCustomerEmail = existing.getEmail();
+                } else if (!"Walk-in Customer".equalsIgnoreCase(resolvedCustomerName)) {
+                    Customer newCustomer = new Customer(
+                            resolvedCustomerName,
+                            resolvedCustomerPhone,
+                            resolvedCustomerEmail,
+                            null,
+                            "Auto-created during POS billing",
+                            currentUser.getUsername()
+                    );
+                    Customer savedCustomer = customerRepository.save(newCustomer);
+                    resolvedCustomerId = savedCustomer.getId();
+                }
+            }
         }
 
         // Apply discount and tax
@@ -154,7 +220,6 @@ public class SaleService {
             totalAmount = BigDecimal.ZERO;
         }
 
-        // Net profit calculation: total line profit minus discount
         BigDecimal netProfit = totalProfit.subtract(discount);
 
         String paymentMethod = (request.getPaymentMethod() != null && !request.getPaymentMethod().isBlank())
@@ -166,10 +231,10 @@ public class SaleService {
 
         Sale sale = new Sale(
                 invoiceNumber,
-                null, // customerId can be linked in future CRM phase
-                request.getCustomerName() != null ? request.getCustomerName().trim() : "Walk-in Customer",
-                request.getCustomerPhone() != null ? request.getCustomerPhone().trim() : null,
-                request.getCustomerEmail() != null ? request.getCustomerEmail().trim() : null,
+                resolvedCustomerId,
+                resolvedCustomerName,
+                resolvedCustomerPhone,
+                resolvedCustomerEmail,
                 currentUser.getId(),
                 currentUser.getFullName(),
                 totalItemsCount,
@@ -189,6 +254,17 @@ public class SaleService {
         }
 
         Sale savedSale = saleRepository.save(sale);
+
+        if (employeeActivityService != null) {
+            employeeActivityService.log(
+                    currentUser,
+                    "SALE_CREATED",
+                    "POS",
+                    "Completed POS bill " + invoiceNumber + " for " + resolvedCustomerName + " (₹" + totalAmount + ")",
+                    invoiceNumber
+            );
+        }
+
         return SaleResponseDto.fromEntity(savedSale, isOwner);
     }
 

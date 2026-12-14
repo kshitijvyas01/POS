@@ -13,6 +13,7 @@ let posState = {
   searchResults: [],
   cart: [], // items: { medicineId, name, batchNumber, unit, sellingPrice, maxStock, quantity, subtotal }
   customer: {
+    id: null,
     name: '',
     phone: '',
     email: ''
@@ -78,7 +79,11 @@ export async function renderPosPage() {
             <div class="p-3 border-top border-bottom bg-white">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="small fw-bold text-uppercase text-muted">Customer Information</span>
-                <span class="badge bg-light text-muted small">Optional</span>
+                <span class="badge bg-light text-success small" id="pos-cust-linked-badge">${posState.customer.id ? `Linked: CUST-${posState.customer.id}` : 'Optional / Walk-in'}</span>
+              </div>
+              <div class="position-relative mb-2">
+                <input type="text" class="form-input form-control-sm" id="pos-cust-lookup" placeholder="Search existing customer (name, phone, or ID)...">
+                <div id="pos-cust-suggestions" class="list-group position-absolute w-100 shadow-sm" style="z-index: 50; max-height: 160px; overflow-y: auto; display: none;"></div>
               </div>
               <div class="row g-2">
                 <div class="col-7">
@@ -139,6 +144,9 @@ export function attachPosEvents() {
   const checkoutBtn = document.getElementById('btn-complete-sale');
   const custNameInput = document.getElementById('pos-cust-name');
   const custPhoneInput = document.getElementById('pos-cust-phone');
+  const custLookupInput = document.getElementById('pos-cust-lookup');
+  const custSuggestions = document.getElementById('pos-cust-suggestions');
+  const custLinkedBadge = document.getElementById('pos-cust-linked-badge');
 
   // Search input with debouncing
   let searchTimer = null;
@@ -170,12 +178,67 @@ export function attachPosEvents() {
   if (custNameInput) {
     custNameInput.addEventListener('input', (e) => {
       posState.customer.name = e.target.value;
+      if (posState.customer.id) {
+        posState.customer.id = null;
+        if (custLinkedBadge) custLinkedBadge.textContent = 'Optional / Walk-in';
+      }
     });
   }
 
   if (custPhoneInput) {
     custPhoneInput.addEventListener('input', (e) => {
       posState.customer.phone = e.target.value;
+      if (posState.customer.id) {
+        posState.customer.id = null;
+        if (custLinkedBadge) custLinkedBadge.textContent = 'Optional / Walk-in';
+      }
+    });
+  }
+
+  let custSearchTimer = null;
+  if (custLookupInput && custSuggestions) {
+    custLookupInput.addEventListener('input', (e) => {
+      clearTimeout(custSearchTimer);
+      const q = e.target.value.trim();
+      if (!q) {
+        custSuggestions.style.display = 'none';
+        custSuggestions.innerHTML = '';
+        return;
+      }
+      custSearchTimer = setTimeout(async () => {
+        try {
+          const res = await api.quickSearchCustomers(q);
+          const list = res.data || [];
+          if (list.length === 0) {
+            custSuggestions.innerHTML = `<div class="list-group-item small text-muted">No matching customers. Enter name & phone below to auto-create.</div>`;
+          } else {
+            custSuggestions.innerHTML = list.map(c => `
+              <button type="button" class="list-group-item list-group-item-action py-1 px-2 small cust-pick-btn" data-id="${c.id}" data-name="${escapeHtml(c.name)}" data-phone="${escapeHtml(c.phone)}" data-email="${escapeHtml(c.email || '')}">
+                <div class="fw-bold">${escapeHtml(c.name)} <span class="text-muted fw-normal">(CUST-${c.id})</span></div>
+                <div class="text-muted" style="font-size: 0.72rem;">${escapeHtml(c.phone)}</div>
+              </button>
+            `).join('');
+            custSuggestions.querySelectorAll('.cust-pick-btn').forEach(btn => {
+              btn.addEventListener('click', () => {
+                posState.customer = {
+                  id: parseInt(btn.getAttribute('data-id'), 10),
+                  name: btn.getAttribute('data-name'),
+                  phone: btn.getAttribute('data-phone'),
+                  email: btn.getAttribute('data-email')
+                };
+                if (custNameInput) custNameInput.value = posState.customer.name;
+                if (custPhoneInput) custPhoneInput.value = posState.customer.phone;
+                if (custLinkedBadge) custLinkedBadge.textContent = `Linked: CUST-${posState.customer.id}`;
+                custLookupInput.value = '';
+                custSuggestions.style.display = 'none';
+              });
+            });
+          }
+          custSuggestions.style.display = 'block';
+        } catch (err) {
+          custSuggestions.style.display = 'none';
+        }
+      }, 220);
     });
   }
 
@@ -449,6 +512,7 @@ async function handleCheckout() {
     checkoutBtn.innerHTML = `<span class="spinner-border spinner-border-sm"></span> Processing Sale...`;
 
     const payload = {
+      customerId: posState.customer.id || null,
       customerName: posState.customer.name.trim() || 'Walk-in Customer',
       customerPhone: posState.customer.phone.trim() || null,
       customerEmail: posState.customer.email.trim() || null,
@@ -472,7 +536,7 @@ async function handleCheckout() {
 
     // Reset Cart & Customer
     posState.cart = [];
-    posState.customer = { name: '', phone: '', email: '' };
+    posState.customer = { id: null, name: '', phone: '', email: '' };
     posState.discount = 0;
     const discInput = document.getElementById('bill-discount-input');
     if (discInput) discInput.value = 0;
@@ -480,6 +544,8 @@ async function handleCheckout() {
     if (nameInput) nameInput.value = '';
     const phoneInput = document.getElementById('pos-cust-phone');
     if (phoneInput) phoneInput.value = '';
+    const linkedBadge = document.getElementById('pos-cust-linked-badge');
+    if (linkedBadge) linkedBadge.textContent = 'Optional / Walk-in';
 
     updateCartUI();
     loadPosCatalog(); // Refresh available stocks

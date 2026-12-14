@@ -196,6 +196,184 @@ class ApiService {
   async getSaleByInvoice(invoiceNumber) {
     return this.request(`/sales/invoice/${encodeURIComponent(invoiceNumber)}`, { method: 'GET' });
   }
+
+  // --- Customer Management Endpoints (Module 7) ---
+  async getCustomers(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/customers${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  async quickSearchCustomers(query = '') {
+    return this.request(`/customers/quick-search?query=${encodeURIComponent(query)}`, { method: 'GET' });
+  }
+
+  async getCustomer(id) {
+    return this.request(`/customers/${id}`, { method: 'GET' });
+  }
+
+  async createCustomer(data) {
+    return this.request('/customers', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async updateCustomer(id, data) {
+    return this.request(`/customers/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async deleteCustomer(id) {
+    return this.request(`/customers/${id}`, { method: 'DELETE' });
+  }
+
+  // --- Vendor Management Endpoints (Module 8) ---
+  async getVendors(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/vendors${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  async getActiveVendors() {
+    return this.request('/vendors/active', { method: 'GET' });
+  }
+
+  async getVendor(id) {
+    return this.request(`/vendors/${id}`, { method: 'GET' });
+  }
+
+  async createVendor(data) {
+    return this.request('/vendors', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async updateVendor(id, data) {
+    return this.request(`/vendors/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async deleteVendor(id) {
+    return this.request(`/vendors/${id}`, { method: 'DELETE' });
+  }
+
+  // --- Purchase Management Endpoints (Module 9) ---
+  async getPurchases(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/purchases${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  async getPurchase(id) {
+    return this.request(`/purchases/${id}`, { method: 'GET' });
+  }
+
+  async createPurchase(data) {
+    return this.request('/purchases', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async updatePurchaseStatus(id, status) {
+    return this.request(`/purchases/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    });
+  }
+
+  async receivePurchase(id) {
+    return this.request(`/purchases/${id}/receive`, { method: 'POST' });
+  }
+
+  async updatePurchasePayment(id, paidAmount) {
+    return this.request(`/purchases/${id}/payment`, {
+      method: 'PATCH',
+      body: JSON.stringify({ paidAmount })
+    });
+  }
+
+  async deletePurchase(id) {
+    return this.request(`/purchases/${id}`, { method: 'DELETE' });
+  }
+
+  // --- Expiry & Batch Management Endpoints (Module 11) ---
+  async getExpirySummary() {
+    return this.request('/expiry/summary', { method: 'GET' });
+  }
+
+  async getExpiryExpiring(days = 30, page = 0, size = 20) {
+    return this.request(`/expiry/expiring?days=${days}&page=${page}&size=${size}`, { method: 'GET' });
+  }
+
+  async getExpiryExpired(page = 0, size = 20) {
+    return this.request(`/expiry/expired?page=${page}&size=${size}`, { method: 'GET' });
+  }
+
+  async getExpiryBatches(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/expiry/batches${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  async getExpiredRecords(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/expiry/records${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  async syncExpiredRecords() {
+    return this.request('/expiry/records/sync', { method: 'POST' });
+  }
+
+  async disposeExpiredRecord(id, data) {
+    return this.request(`/expiry/records/${id}/dispose`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  // --- Employee & Staff Management Endpoints (Module 12) ---
+  async getEmployees(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/employees${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
+
+  async getEmployee(id) {
+    return this.request(`/employees/${id}`, { method: 'GET' });
+  }
+
+  async createEmployee(data) {
+    return this.request('/employees', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async updateEmployee(id, data) {
+    return this.request(`/employees/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async toggleEmployeeStatus(id) {
+    return this.request(`/employees/${id}/status`, { method: 'PATCH' });
+  }
+
+  async deleteEmployee(id) {
+    return this.request(`/employees/${id}`, { method: 'DELETE' });
+  }
+
+  async getEmployeePerformance() {
+    return this.request('/employees/performance', { method: 'GET' });
+  }
+
+  async getEmployeeActivities(params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/employees/activities${query ? `?${query}` : ''}`, { method: 'GET' });
+  }
 }
 
 export const api = new ApiService();

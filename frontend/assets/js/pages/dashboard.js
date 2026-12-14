@@ -1,7 +1,7 @@
 /* =================================================================
-   MEDIPOINT DASHBOARD PAGE VIEW (STEP 2 INTEGRATION)
+   MEDIPOINT DASHBOARD PAGE VIEW (PHASE 3 INTEGRATION)
    Architecture: Spring Boot + Spring Security + JWT + MySQL
-   Features: Live MySQL metrics, dynamic recent sales table, store alerts
+   Features: Live MySQL metrics, Sales & Purchase Activity, Expiry & Staff KPIs
    ================================================================= */
 
 import { auth } from '../auth.js';
@@ -19,8 +19,18 @@ export async function renderDashboardPage() {
     lowStockCount: 0,
     outOfStockCount: 0,
     expiringSoonCount: 0,
+    expiredMedicinesCount: 0,
+    expiring30Count: 0,
+    expiring60Count: 0,
+    expiring90Count: 0,
+    totalCustomers: 0,
+    totalVendors: 0,
+    totalPurchases: 0,
+    pendingPurchases: 0,
+    totalEmployees: 0,
     financialsVisible: isOwner,
     recentSales: [],
+    recentPurchases: [],
     recentAlerts: [],
     emptyStateNotice: "No sales transactions recorded yet today. Open Point of Sale (POS) to start billing."
   };
@@ -28,15 +38,14 @@ export async function renderDashboardPage() {
   try {
     const apiRes = await api.getDashboardSummary();
     if (apiRes && apiRes.data) {
-      summary = apiRes.data;
+      summary = { ...summary, ...apiRes.data };
     }
   } catch (e) {
     console.warn("Could not retrieve dynamic dashboard summary from server:", e.message);
   }
 
-  // Owner cards vs Worker cards
   const kpiCardsHtml = isOwner ? `
-    <!-- Owner KPI Summary Cards Grid -->
+    <!-- Owner KPI Summary Cards Grid (Existing + Phase 3 Metrics) -->
     <div class="kpi-grid">
       <div class="kpi-card">
         <div>
@@ -69,7 +78,7 @@ export async function renderDashboardPage() {
         <div>
           <div class="kpi-label">Total Catalog</div>
           <div class="kpi-value text-dark">${summary.totalMedicines}</div>
-          <div style="font-size: 0.75rem; color: var(--slate-500);">Active Drug SKUs</div>
+          <div style="font-size: 0.75rem; color: var(--slate-500);">Active Drug Batches</div>
         </div>
         <div class="kpi-icon"><i data-lucide="pill"></i></div>
       </div>
@@ -86,10 +95,64 @@ export async function renderDashboardPage() {
       <div class="kpi-card" style="border-left: 4px solid #8b5cf6;">
         <div>
           <div class="kpi-label">Expiring Soon</div>
-          <div class="kpi-value" style="color: #8b5cf6;">${summary.expiringSoonCount}</div>
-          <div style="font-size: 0.75rem; color: #8b5cf6;">Within 30 Days</div>
+          <div class="kpi-value" style="color: #8b5cf6;">${summary.expiring30Count ?? summary.expiringSoonCount}</div>
+          <div style="font-size: 0.75rem; color: #8b5cf6;">≤30d (${summary.expiring90Count ?? 0} in 90d)</div>
         </div>
         <div class="kpi-icon" style="background-color: #f5f3ff; color: #8b5cf6;"><i data-lucide="clock"></i></div>
+      </div>
+
+      <div class="kpi-card" style="border-left: 4px solid #b91c1c;">
+        <div>
+          <div class="kpi-label">Expired Medicines</div>
+          <div class="kpi-value text-danger">${summary.expiredMedicinesCount}</div>
+          <div style="font-size: 0.75rem; color: #b91c1c;">Blocked From Sale</div>
+        </div>
+        <div class="kpi-icon" style="background-color: #fee2e2; color: #b91c1c;"><i data-lucide="calendar-x"></i></div>
+      </div>
+
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Total Customers</div>
+          <div class="kpi-value text-dark">${summary.totalCustomers}</div>
+          <div style="font-size: 0.75rem; color: var(--slate-500);">Registered Profiles</div>
+        </div>
+        <div class="kpi-icon"><i data-lucide="users"></i></div>
+      </div>
+
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Total Vendors</div>
+          <div class="kpi-value text-dark">${summary.totalVendors}</div>
+          <div style="font-size: 0.75rem; color: var(--slate-500);">Active Distributors</div>
+        </div>
+        <div class="kpi-icon"><i data-lucide="truck"></i></div>
+      </div>
+
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Total Purchases</div>
+          <div class="kpi-value text-dark">${summary.totalPurchases}</div>
+          <div style="font-size: 0.75rem; color: var(--warning-500);">${summary.pendingPurchases} Pending Receipt</div>
+        </div>
+        <div class="kpi-icon"><i data-lucide="shopping-bag"></i></div>
+      </div>
+
+      <div class="kpi-card" style="border-left: 4px solid #ea580c;">
+        <div>
+          <div class="kpi-label">Pending Purchases</div>
+          <div class="kpi-value" style="color: #ea580c;">${summary.pendingPurchases}</div>
+          <div style="font-size: 0.75rem; color: #ea580c;">Awaiting Delivery</div>
+        </div>
+        <div class="kpi-icon" style="background-color: #ffedd5; color: #ea580c;"><i data-lucide="package-open"></i></div>
+      </div>
+
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Total Employees</div>
+          <div class="kpi-value text-dark">${summary.totalEmployees}</div>
+          <div style="font-size: 0.75rem; color: var(--slate-500);">Owners & Workers</div>
+        </div>
+        <div class="kpi-icon"><i data-lucide="user-check"></i></div>
       </div>
     </div>
   ` : `
@@ -113,6 +176,15 @@ export async function renderDashboardPage() {
         <div class="kpi-icon"><i data-lucide="pill"></i></div>
       </div>
 
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Total Customers</div>
+          <div class="kpi-value text-dark">${summary.totalCustomers}</div>
+          <div style="font-size: 0.75rem; color: var(--slate-500);">Customer Directory</div>
+        </div>
+        <div class="kpi-icon"><i data-lucide="users"></i></div>
+      </div>
+
       <div class="kpi-card" style="border-left: 4px solid var(--warning-500);">
         <div>
           <div class="kpi-label">Low Stock Alerts</div>
@@ -122,13 +194,22 @@ export async function renderDashboardPage() {
         <div class="kpi-icon" style="background-color: var(--warning-50); color: var(--warning-500);"><i data-lucide="alert-triangle"></i></div>
       </div>
 
-      <div class="kpi-card">
+      <div class="kpi-card" style="border-left: 4px solid #8b5cf6;">
         <div>
-          <div class="kpi-label">Quick POS Status</div>
-          <div class="kpi-value text-success" style="font-size: 1.5rem;">Ready</div>
-          <div style="font-size: 0.75rem; color: var(--slate-500);">Terminal Accessible</div>
+          <div class="kpi-label">Expiring Soon</div>
+          <div class="kpi-value" style="color: #8b5cf6;">${summary.expiring30Count ?? summary.expiringSoonCount}</div>
+          <div style="font-size: 0.75rem; color: #8b5cf6;">Within 30 Days</div>
         </div>
-        <div class="kpi-icon"><i data-lucide="zap"></i></div>
+        <div class="kpi-icon" style="background-color: #f5f3ff; color: #8b5cf6;"><i data-lucide="clock"></i></div>
+      </div>
+
+      <div class="kpi-card" style="border-left: 4px solid #b91c1c;">
+        <div>
+          <div class="kpi-label">Expired Medicines</div>
+          <div class="kpi-value text-danger">${summary.expiredMedicinesCount}</div>
+          <div style="font-size: 0.75rem; color: #b91c1c;">Blocked from Sale</div>
+        </div>
+        <div class="kpi-icon" style="background-color: #fee2e2; color: #b91c1c;"><i data-lucide="calendar-x"></i></div>
       </div>
     </div>
   `;
@@ -187,6 +268,76 @@ export async function renderDashboardPage() {
     `;
   }
 
+  // Render Recent Purchase Activity (Owner only)
+  let recentPurchasesSection = '';
+  if (isOwner) {
+    let purchaseInner;
+    if (summary.recentPurchases && summary.recentPurchases.length > 0) {
+      const pRows = summary.recentPurchases.map(p => `
+        <tr>
+          <td>
+            <div class="fw-bold font-monospace small text-dark">${escapeHtml(p.purchaseNumber)}</div>
+            <div class="text-muted small" style="font-size: 0.72rem;">${formatDate(p.orderDate)}</div>
+          </td>
+          <td class="small fw-semibold">${escapeHtml(p.vendorName)}</td>
+          <td class="text-center small">${p.itemsCount}</td>
+          <td class="fw-bold small">₹${Number(p.totalAmount).toFixed(2)}</td>
+          <td>
+            <span class="badge-status ${p.status === 'RECEIVED' ? 'badge-instock' : (p.status === 'PENDING' ? 'badge-lowstock' : 'badge-inactive')}">${p.status}</span>
+          </td>
+        </tr>
+      `).join('');
+
+      purchaseInner = `
+        <div class="med-table-wrapper">
+          <table class="med-table">
+            <thead>
+              <tr>
+                <th>PO Number</th>
+                <th>Vendor</th>
+                <th class="text-center">Items</th>
+                <th>Total</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>${pRows}</tbody>
+          </table>
+        </div>
+        <div class="p-3 text-end border-top">
+          <a href="#purchases" class="btn btn-outline btn-sm">Manage Purchase Orders →</a>
+        </div>
+      `;
+    } else {
+      purchaseInner = `
+        <div class="empty-state p-4">
+          <div class="empty-state-icon" style="width: 48px; height: 48px;">
+            <i data-lucide="shopping-bag"></i>
+          </div>
+          <h5 class="fw-bold text-dark mb-1">No purchase orders yet</h5>
+          <p class="text-muted small mb-3">Create a vendor purchase order to restock batches.</p>
+          <a href="#purchases" class="btn btn-primary btn-sm">
+            <i data-lucide="plus"></i> Create Purchase Order
+          </a>
+        </div>
+      `;
+    }
+
+    recentPurchasesSection = `
+      <div class="med-card mb-4">
+        <div class="med-card-header">
+          <div>
+            <h5 class="fw-bold mb-0">Recent Purchase Activity</h5>
+            <div class="small text-muted">Latest vendor purchase orders and receipt statuses</div>
+          </div>
+          <a href="#purchases" class="btn btn-primary btn-sm">
+            <i data-lucide="plus"></i> New Purchase
+          </a>
+        </div>
+        ${purchaseInner}
+      </div>
+    `;
+  }
+
   // Render Dynamic Alerts
   const alertsHtml = (summary.recentAlerts || []).map(alert => `
     <li class="list-group-item px-0 d-flex align-items-start gap-2 border-0 mb-2">
@@ -208,9 +359,9 @@ export async function renderDashboardPage() {
           <div style="font-size: 0.75rem; font-weight: 700; color: var(--primary-400); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">
             MediPoint POS Platform · ${isOwner ? 'Store Owner Dashboard' : 'Pharmacy Worker Workspace'}
           </div>
-          <h2 style="color: #ffffff; margin: 0; font-size: 1.5rem; font-weight: 800;">Welcome back, ${user?.displayName || 'User'}!</h2>
+          <h2 style="color: #ffffff; margin: 0; font-size: 1.5rem; font-weight: 800;">Welcome back, ${escapeHtml(user?.displayName || 'User')}!</h2>
           <p style="color: var(--slate-300); margin: 0.25rem 0 0 0; font-size: 0.875rem;">
-            ${isOwner ? 'Real-time MySQL stock telemetry, sales transactions, and financial control.' : 'POS billing terminal, medicine search, and stock directory.'}
+            ${isOwner ? 'Real-time MySQL stock telemetry, purchases, expiry FEFO control, staff, and financial oversight.' : 'POS billing terminal, customer lookup, medicine search, and FEFO expiry monitoring.'}
           </p>
         </div>
         <div class="d-none d-md-block">
@@ -225,7 +376,6 @@ export async function renderDashboardPage() {
 
       <!-- Main Dashboard Row -->
       <div class="row g-4 mb-4">
-        <!-- Recent Sales Section -->
         <div class="col-12 col-lg-8">
           <div class="med-card h-100">
             <div class="med-card-header">
@@ -241,7 +391,6 @@ export async function renderDashboardPage() {
           </div>
         </div>
 
-        <!-- Inventory Alerts & Telemetry -->
         <div class="col-12 col-lg-4">
           <div class="med-card h-100">
             <div class="med-card-header">
@@ -253,47 +402,65 @@ export async function renderDashboardPage() {
                 ${alertsHtml}
               </ul>
 
-              <div class="mt-4 p-3 bg-light rounded border">
-                <div class="fw-bold text-dark small mb-1">Architecture Active</div>
-                <div class="text-muted small">MySQL Data Store + Spring Security JWT + JPA Hibernate</div>
+              <div class="mt-3 p-3 bg-light rounded border">
+                <div class="fw-bold text-dark small mb-1">Expiry Windows</div>
+                <div class="d-flex justify-content-between small text-muted">
+                  <span>≤ 30d: <strong class="text-danger">${summary.expiring30Count ?? 0}</strong></span>
+                  <span>≤ 60d: <strong class="text-warning">${summary.expiring60Count ?? 0}</strong></span>
+                  <span>≤ 90d: <strong class="text-dark">${summary.expiring90Count ?? 0}</strong></span>
+                </div>
+                <a href="#expiry" class="small text-success fw-semibold d-inline-block mt-2">Open Expiry & FEFO Control →</a>
               </div>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- Recent Purchase Activity (Owner) -->
+      ${recentPurchasesSection}
+
       <!-- Quick Access Modules Grid -->
       <div class="med-card p-4">
         <h5 class="fw-bold mb-3">Quick Navigation Modules</h5>
         <div class="row g-3">
           <div class="col-6 col-md-3">
-            <a href="#pos" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm); transition: transform 0.2s;">
+            <a href="#pos" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm);">
               <div class="text-primary mb-2"><i data-lucide="shopping-cart" style="width:24px; height:24px;"></i></div>
               <div class="fw-bold text-dark" style="font-size: 0.9375rem;">Point of Sale</div>
-              <div class="text-muted small">Fast Billing & Checkout</div>
+              <div class="text-muted small">Fast Billing & FEFO</div>
             </a>
           </div>
           <div class="col-6 col-md-3">
-            <a href="#medicines" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm); transition: transform 0.2s;">
-              <div class="text-success mb-2"><i data-lucide="pill" style="width:24px; height:24px;"></i></div>
-              <div class="fw-bold text-dark" style="font-size: 0.9375rem;">Medicines</div>
-              <div class="text-muted small">Manage Catalog & Batches</div>
+            <a href="#customers" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm);">
+              <div class="text-success mb-2"><i data-lucide="users" style="width:24px; height:24px;"></i></div>
+              <div class="fw-bold text-dark" style="font-size: 0.9375rem;">Customers</div>
+              <div class="text-muted small">Profiles & Spending</div>
             </a>
           </div>
           <div class="col-6 col-md-3">
-            <a href="#inventory" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm); transition: transform 0.2s;">
-              <div class="text-warning mb-2"><i data-lucide="boxes" style="width:24px; height:24px;"></i></div>
-              <div class="fw-bold text-dark" style="font-size: 0.9375rem;">Inventory</div>
-              <div class="text-muted small">Track Stocks & Adjustments</div>
+            <a href="#expiry" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm);">
+              <div class="text-danger mb-2"><i data-lucide="calendar-clock" style="width:24px; height:24px;"></i></div>
+              <div class="fw-bold text-dark" style="font-size: 0.9375rem;">Expiry & Batches</div>
+              <div class="text-muted small">30/60/90d & FEFO</div>
             </a>
           </div>
-          <div class="col-6 col-md-3">
-            <a href="#sales" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm); transition: transform 0.2s;">
-              <div class="text-info mb-2"><i data-lucide="trending-up" style="width:24px; height:24px;"></i></div>
-              <div class="fw-bold text-dark" style="font-size: 0.9375rem;">Sales Register</div>
-              <div class="text-muted small">Historical Invoices</div>
-            </a>
-          </div>
+          ${isOwner ? `
+            <div class="col-6 col-md-3">
+              <a href="#purchases" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm);">
+                <div class="text-warning mb-2"><i data-lucide="shopping-bag" style="width:24px; height:24px;"></i></div>
+                <div class="fw-bold text-dark" style="font-size: 0.9375rem;">Purchases</div>
+                <div class="text-muted small">Orders & Stock Inward</div>
+              </a>
+            </div>
+          ` : `
+            <div class="col-6 col-md-3">
+              <a href="#sales" class="card text-decoration-none h-100 p-3 border hover-shadow" style="border-radius: var(--radius-sm);">
+                <div class="text-info mb-2"><i data-lucide="trending-up" style="width:24px; height:24px;"></i></div>
+                <div class="fw-bold text-dark" style="font-size: 0.9375rem;">Sales Register</div>
+                <div class="text-muted small">Historical Invoices</div>
+              </a>
+            </div>
+          `}
         </div>
       </div>
     </div>

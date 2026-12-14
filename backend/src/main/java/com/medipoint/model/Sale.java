@@ -12,7 +12,9 @@ import java.util.List;
     indexes = {
         @Index(name = "idx_sale_invoice", columnList = "invoice_number", unique = true),
         @Index(name = "idx_sale_date", columnList = "sale_date"),
-        @Index(name = "idx_sale_payment_method", columnList = "payment_method")
+        @Index(name = "idx_sale_payment_method", columnList = "payment_method"),
+        @Index(name = "idx_sale_customer_id", columnList = "customer_id"),
+        @Index(name = "idx_sale_worker_id", columnList = "worker_id")
     }
 )
 public class Sale {
@@ -26,6 +28,10 @@ public class Sale {
 
     @Column(name = "customer_id")
     private Long customerId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "customer_id", insertable = false, updatable = false, foreignKey = @ForeignKey(name = "fk_sale_customer"))
+    private Customer customer;
 
     @Column(name = "customer_name", length = 100)
     private String customerName;

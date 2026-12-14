@@ -47,4 +47,21 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
     BigDecimal sumTodayProfit(@Param("startOfDay") LocalDateTime startOfDay, @Param("endOfDay") LocalDateTime endOfDay);
 
     List<Sale> findTop5ByOrderBySaleDateDesc();
+
+    List<Sale> findByCustomerIdOrderBySaleDateDesc(Long customerId);
+
+    long countByCustomerId(Long customerId);
+
+    @Query("SELECT COALESCE(SUM(s.totalAmount), 0) FROM Sale s WHERE s.customerId = :customerId")
+    BigDecimal sumTotalSpendingByCustomerId(@Param("customerId") Long customerId);
+
+    @Query("SELECT s.customerId, COUNT(s), COALESCE(SUM(s.totalAmount), 0), MAX(s.saleDate) " +
+           "FROM Sale s WHERE s.customerId IS NOT NULL GROUP BY s.customerId")
+    List<Object[]> aggregateStatsByCustomer();
+
+    @Query("SELECT s.workerId, s.workerName, COUNT(s), COALESCE(SUM(s.totalAmount), 0), COALESCE(SUM(s.itemsCount), 0), MAX(s.saleDate) " +
+           "FROM Sale s WHERE s.workerId IS NOT NULL GROUP BY s.workerId, s.workerName")
+    List<Object[]> aggregatePerformanceByEmployee();
+
+    List<Sale> findByWorkerIdOrderBySaleDateDesc(Long workerId);
 }

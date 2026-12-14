@@ -14,6 +14,10 @@ public class UserResponse {
     private String phone;
     private UserRole role;
     private UserStatus status;
+    private String address;
+    private String designation;
+    private java.time.LocalDate joiningDate;
+    private LocalDateTime lastLoginAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -35,7 +39,7 @@ public class UserResponse {
         if (user == null) {
             return null;
         }
-        return new UserResponse(
+        UserResponse resp = new UserResponse(
                 user.getId(),
                 user.getFullName(),
                 user.getEmail(),
@@ -45,6 +49,11 @@ public class UserResponse {
                 user.getCreatedAt(),
                 user.getUpdatedAt()
         );
+        resp.setAddress(user.getAddress());
+        resp.setDesignation(user.getDesignation());
+        resp.setJoiningDate(user.getJoiningDate());
+        resp.setLastLoginAt(user.getLastLoginAt());
+        return resp;
     }
 
     public Long getId() {
@@ -109,5 +118,37 @@ public class UserResponse {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getAddress() {
+        return address;
+    }
+
+    public void setAddress(String address) {
+        this.address = address;
+    }
+
+    public String getDesignation() {
+        return designation;
+    }
+
+    public void setDesignation(String designation) {
+        this.designation = designation;
+    }
+
+    public java.time.LocalDate getJoiningDate() {
+        return joiningDate;
+    }
+
+    public void setJoiningDate(java.time.LocalDate joiningDate) {
+        this.joiningDate = joiningDate;
+    }
+
+    public LocalDateTime getLastLoginAt() {
+        return lastLoginAt;
+    }
+
+    public void setLastLoginAt(LocalDateTime lastLoginAt) {
+        this.lastLoginAt = lastLoginAt;
     }
 }

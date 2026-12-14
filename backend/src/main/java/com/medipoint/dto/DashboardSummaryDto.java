@@ -1,6 +1,7 @@
 package com.medipoint.dto;
 
 import com.medipoint.model.UserRole;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -17,6 +18,18 @@ public class DashboardSummaryDto {
     private List<SaleResponseDto> recentSales;
     private List<Map<String, String>> recentAlerts;
     private String emptyStateNotice;
+
+    // Phase 3 Dashboard Integrations
+    private long totalCustomers;
+    private long totalVendors;
+    private long totalPurchases;
+    private long pendingPurchases;
+    private long expiredMedicinesCount;
+    private long expiring30Count;
+    private long expiring60Count;
+    private long expiring90Count;
+    private long totalEmployees;
+    private List<PurchaseResponseDto> recentPurchases = Collections.emptyList();
 
     public DashboardSummaryDto() {}
 
@@ -74,4 +87,34 @@ public class DashboardSummaryDto {
 
     public String getEmptyStateNotice() { return emptyStateNotice; }
     public void setEmptyStateNotice(String emptyStateNotice) { this.emptyStateNotice = emptyStateNotice; }
+
+    public long getTotalCustomers() { return totalCustomers; }
+    public void setTotalCustomers(long totalCustomers) { this.totalCustomers = totalCustomers; }
+
+    public long getTotalVendors() { return totalVendors; }
+    public void setTotalVendors(long totalVendors) { this.totalVendors = totalVendors; }
+
+    public long getTotalPurchases() { return totalPurchases; }
+    public void setTotalPurchases(long totalPurchases) { this.totalPurchases = totalPurchases; }
+
+    public long getPendingPurchases() { return pendingPurchases; }
+    public void setPendingPurchases(long pendingPurchases) { this.pendingPurchases = pendingPurchases; }
+
+    public long getExpiredMedicinesCount() { return expiredMedicinesCount; }
+    public void setExpiredMedicinesCount(long expiredMedicinesCount) { this.expiredMedicinesCount = expiredMedicinesCount; }
+
+    public long getExpiring30Count() { return expiring30Count; }
+    public void setExpiring30Count(long expiring30Count) { this.expiring30Count = expiring30Count; }
+
+    public long getExpiring60Count() { return expiring60Count; }
+    public void setExpiring60Count(long expiring60Count) { this.expiring60Count = expiring60Count; }
+
+    public long getExpiring90Count() { return expiring90Count; }
+    public void setExpiring90Count(long expiring90Count) { this.expiring90Count = expiring90Count; }
+
+    public long getTotalEmployees() { return totalEmployees; }
+    public void setTotalEmployees(long totalEmployees) { this.totalEmployees = totalEmployees; }
+
+    public List<PurchaseResponseDto> getRecentPurchases() { return recentPurchases; }
+    public void setRecentPurchases(List<PurchaseResponseDto> recentPurchases) { this.recentPurchases = recentPurchases; }
 }
