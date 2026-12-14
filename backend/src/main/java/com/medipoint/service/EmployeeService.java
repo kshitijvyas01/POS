@@ -227,8 +227,10 @@ public class EmployeeService {
         if (currentOwner != null && currentOwner.getId().equals(id)) {
             throw CustomException.badRequest("You cannot delete your own logged-in account.");
         }
-        if (employee.getRole() == UserRole.OWNER && userRepository.countByRole(UserRole.OWNER) <= 1) {
-            throw CustomException.badRequest("Cannot delete the last Store Owner account.");
+        if (employee.getRole() == UserRole.OWNER
+                && employee.getStatus() == UserStatus.ACTIVE
+                && userRepository.countByRoleAndStatus(UserRole.OWNER, UserStatus.ACTIVE) <= 1) {
+            throw CustomException.badRequest("Cannot delete the last active Store Owner account.");
         }
 
         String name = employee.getFullName();
